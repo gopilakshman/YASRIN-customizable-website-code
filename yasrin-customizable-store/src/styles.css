@@ -1267,3 +1267,18 @@ button,
     margin: 5px 0 10px !important;
   }
 }
+/* YASRIN - Narrow Mobile Account Options */
+@media (max-width: 650px) {
+
+  .profile-sidebar {
+    align-items: flex-start !important;
+  }
+
+  .profile-menu {
+    width: 75% !important;
+    max-width: 260px !important;
+    min-width: 0 !important;
+    align-self: flex-start !important;
+  }
+
+}
