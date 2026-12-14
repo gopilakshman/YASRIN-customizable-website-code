@@ -21,7 +21,7 @@ export default function Auth({ onClose }) {
           password,
         });
         if (error) throw error;
-        setMessage("Welcome back to YASRIN!");
+        onClose();
       } else {
         const { error } = await supabase.auth.signUp({
           email,

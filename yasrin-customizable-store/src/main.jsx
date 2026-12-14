@@ -1,142 +1,428 @@
+
 import React, { useState, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import { Search, ShoppingBag, Heart, X, Plus, Minus, Menu, User } from "lucide-react";
+import {
+  Search,
+  ShoppingBag,
+  Heart,
+  X,
+  Plus,
+  Minus,
+  Menu,
+  User
+} from "lucide-react";
+
 import { products } from "./products";
 import "./styles.css";
 import { supabase } from "./lib/supabase";
 import Auth from "./Auth";
+import Profile from "./Profile";
 
-const money = (amount) => new Intl.NumberFormat("en-IN", {
-  style: "currency", currency: "INR", maximumFractionDigits: 0
-}).format(amount);
+const money = (amount) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0
+  }).format(amount);
 
 function App() {
   const [showAuth, setShowAuth] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-
-  useEffect(() => {
-  supabase.auth.getSession().then(({ data }) => {
-    setUser(data.session?.user ?? null);
-    setAuthLoading(false);
-  });
-
-  const { data: listener } = supabase.auth.onAuthStateChange(
-    (_event, session) => {
-      setUser(session?.user ?? null);
-    }
-  );
-
-  return () => listener.subscription.unsubscribe();
-}, []);
 
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("featured");
+
   const [cart, setCart] = useState([]);
   const [wishlist, setWishlist] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [selected, setSelected] = useState(null);
 
-  const categories = ["All", ...new Set(products.map(p => p.category))];
-  const visible = useMemo(() => {
-    let list = products.filter(p =>
-      (category === "All" || p.category === category) &&
-      p.name.toLowerCase().includes(search.toLowerCase())
+  useEffect(() => {
+    let mounted = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted) {
+        setUser(data.session?.user ?? null);
+        setAuthLoading(false);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setUser(session?.user ?? null);
+        setAuthLoading(false);
+      }
     );
-    if (sort === "low") list.sort((a,b) => a.price-b.price);
-    if (sort === "high") list.sort((a,b) => b.price-a.price);
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const categories = [
+    "All",
+    ...new Set(products.map((p) => p.category))
+  ];
+
+  const visible = useMemo(() => {
+    let list = products.filter(
+      (p) =>
+        (category === "All" || p.category === category) &&
+        p.name.toLowerCase().includes(search.toLowerCase())
+    );
+
+    if (sort === "low") {
+      list.sort((a, b) => a.price - b.price);
+    }
+
+    if (sort === "high") {
+      list.sort((a, b) => b.price - a.price);
+    }
+
     return list;
   }, [category, search, sort]);
 
+  const openAccountMenu = () => {
+    if (authLoading) return;
+
+    if (user) {
+      setShowProfile(true);
+    } else {
+      setShowAuth(true);
+    }
+  };
+
   const addToCart = (product) => {
-    setCart(old => {
-      const found = old.find(item => item.id === product.id);
+    setCart((old) => {
+      const found = old.find((item) => item.id === product.id);
+
       return found
-        ? old.map(item => item.id === product.id ? {...item, qty:item.qty+1} : item)
-        : [...old, {...product, qty:1}];
+        ? old.map((item) =>
+            item.id === product.id
+              ? { ...item, qty: item.qty + 1 }
+              : item
+          )
+        : [...old, { ...product, qty: 1 }];
     });
+
     setCartOpen(true);
   };
-  const changeQty = (id, delta) => setCart(old =>
-    old.map(item => item.id === id ? {...item, qty:item.qty+delta} : item)
-       .filter(item => item.qty > 0)
+
+  const changeQty = (id, delta) =>
+    setCart((old) =>
+      old
+        .map((item) =>
+          item.id === id
+            ? { ...item, qty: item.qty + delta }
+            : item
+        )
+        .filter((item) => item.qty > 0)
+    );
+
+  const total = cart.reduce(
+    (sum, item) => sum + item.price * item.qty,
+    0
   );
-  const total = cart.reduce((sum,item) => sum + item.price*item.qty, 0);
-  const toggleWish = id => setWishlist(old =>
-    old.includes(id) ? old.filter(x=>x!==id) : [...old,id]
+
+  const toggleWish = (id) =>
+    setWishlist((old) =>
+      old.includes(id)
+        ? old.filter((x) => x !== id)
+        : [...old, id]
+    );
+
+  return (
+    <div>
+      <div className="announcement">
+        A LITTLE LUXURY, DELIVERED WITH LOVE · SHIPPING ACROSS TAMIL NADU
+      </div>
+
+      <header className="header">
+
+        <button
+          className="icon-btn mobile-menu"
+          aria-label="Open account menu"
+          onClick={openAccountMenu}
+          disabled={authLoading}
+        >
+          <Menu />
+        </button>
+
+        <a className="logo" href="#">
+          <span>YASRIN</span>
+          <small>ELEGANCE IN EVERY DETAIL</small>
+        </a>
+
+        <div className="search">
+          <Search size={18} />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search necklaces, earrings..."
+          />
+        </div>
+
+        <button
+          className="icon-btn"
+          onClick={() => setCartOpen(true)}
+          aria-label="Open cart"
+        >
+          <ShoppingBag />
+          <span className="cart-count">
+            {cart.reduce((s, i) => s + i.qty, 0)}
+          </span>
+        </button>
+
+      </header>
+
+      <nav className="nav">
+        {categories.map((c) => (
+          <button
+            key={c}
+            className={category === c ? "active" : ""}
+            onClick={() => setCategory(c)}
+          >
+            {c}
+          </button>
+        ))}
+      </nav>
+
+      <main>
+        <section className="hero">
+          <div className="hero-copy">
+            <p className="eyebrow">THE YASRIN COLLECTION</p>
+            <h1>
+              Elegance in
+              <br />
+              <em>Every Detail.</em>
+            </h1>
+            <p>
+              Jewellery that makes every moment feel special.
+              Discover timeless pieces with a modern touch.
+            </p>
+            <a href="#shop" className="gold-button">
+              EXPLORE COLLECTION
+            </a>
+          </div>
+
+          <div
+            className="hero-image"
+            role="img"
+            aria-label="Elegant jewellery display"
+          />
+        </section>
+
+        <section id="shop" className="shop">
+          <div className="section-head">
+            <div>
+              <p className="eyebrow">CURATED FOR YOU</p>
+              <h2>Shop the collection</h2>
+            </div>
+
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              aria-label="Sort products"
+            >
+              <option value="featured">Featured</option>
+              <option value="low">Price: low to high</option>
+              <option value="high">Price: high to low</option>
+            </select>
+          </div>
+
+          <div className="products">
+            {visible.map((p) => (
+              <article className="product" key={p.id}>
+                <div
+                  className="product-photo"
+                  onClick={() => setSelected(p)}
+                >
+                  <img src={p.image} alt={p.name} loading="lazy" />
+
+                  {p.tag && <span className="tag">{p.tag}</span>}
+
+                  <button
+                    className="wish"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleWish(p.id);
+                    }}
+                    aria-label="Add to wishlist"
+                  >
+                    <Heart
+                      size={18}
+                      fill={
+                        wishlist.includes(p.id)
+                          ? "#a77c35"
+                          : "none"
+                      }
+                    />
+                  </button>
+                </div>
+
+                <div className="product-info">
+                  <p className="category">{p.category}</p>
+                  <h3>{p.name}</h3>
+
+                  <p className="price">
+                    {money(p.price)}{" "}
+                    {p.oldPrice && <del>{money(p.oldPrice)}</del>}
+                  </p>
+
+                  <button
+                    className="add-button"
+                    onClick={() => addToCart(p)}
+                  >
+                    ADD TO BAG
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {visible.length === 0 && (
+            <p className="empty">
+              No products found. Try another search.
+            </p>
+          )}
+        </section>
+
+        <section className="brand-note">
+          <p className="eyebrow">OUR PROMISE</p>
+          <h2>Made to be remembered.</h2>
+          <p>
+            Thoughtful details. Everyday elegance.
+            A little something that feels like you.
+          </p>
+        </section>
+      </main>
+
+      <footer>
+        <a className="footer-logo" href="#">YASRIN</a>
+        <p>Elegance in Every Detail.</p>
+        <small>
+          © {new Date().getFullYear()} YASRIN. All rights reserved.
+        </small>
+      </footer>
+
+      {selected && (
+        <div
+          className="overlay"
+          onClick={() => setSelected(null)}
+        >
+          <div
+            className="modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              className="close"
+              onClick={() => setSelected(null)}
+            >
+              <X />
+            </button>
+
+            <img src={selected.image} alt={selected.name} />
+
+            <div>
+              <p className="category">{selected.category}</p>
+              <h2>{selected.name}</h2>
+              <p className="price">{money(selected.price)}</p>
+              <p>{selected.description}</p>
+
+              <button
+                className="gold-button"
+                onClick={() => {
+                  addToCart(selected);
+                  setSelected(null);
+                }}
+              >
+                ADD TO BAG
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cartOpen && (
+        <div
+          className="overlay drawer-overlay"
+          onClick={() => setCartOpen(false)}
+        >
+          <aside
+            className="drawer"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="drawer-head">
+              <h2>Your bag</h2>
+              <button
+                className="icon-btn"
+                onClick={() => setCartOpen(false)}
+              >
+                <X />
+              </button>
+            </div>
+
+            {cart.length === 0 ? (
+              <p>Your bag is empty.</p>
+            ) : (
+              cart.map((item) => (
+                <div className="cart-row" key={item.id}>
+                  <img src={item.image} alt={item.name} />
+
+                  <div className="cart-details">
+                    <b>{item.name}</b>
+                    <p>{money(item.price)}</p>
+
+                    <div className="qty">
+                      <button
+                        onClick={() => changeQty(item.id, -1)}
+                      >
+                        <Minus size={14} />
+                      </button>
+
+                      <span>{item.qty}</span>
+
+                      <button
+                        onClick={() => changeQty(item.id, 1)}
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+
+            <div className="cart-total">
+              <span>Subtotal</span>
+              <b>{money(total)}</b>
+            </div>
+
+            <p className="checkout-note">
+              Demo storefront only: checkout and online payment
+              are not connected yet.
+            </p>
+          </aside>
+        </div>
+      )}
+
+      {showAuth && (
+        <Auth onClose={() => setShowAuth(false)} />
+      )}
+
+      {showProfile && user && (
+        <Profile
+          user={user}
+          onClose={() => setShowProfile(false)}
+        />
+      )}
+    </div>
   );
-
-  return <div>
-    <div className="announcement">A LITTLE LUXURY, DELIVERED WITH LOVE · SHIPPING ACROSS TAMIL NADU</div>
-    <header className="header">
-      <button className="icon-btn mobile-menu" aria-label="Menu"><Menu /></button>
-      <a className="logo" href="#"><span>YASRIN</span><small> ELEGANCE IN EVERY DETAIL </small></a>
-      <div className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search necklaces, earrings..." /></div>
-      <button
-       className="icon-btn"
-       onClick={() => setShowAuth(true)}
-       aria-label="Open account"
-      >
-       <User size={18} />
-      </button>
-      <button className="icon-btn" onClick={()=>setCartOpen(true)} aria-label="Open cart"><ShoppingBag/><span className="cart-count">{cart.reduce((s,i)=>s+i.qty,0)}</span></button>
-    </header>
-    <nav className="nav">{categories.map(c=><button key={c} className={category===c?"active":""} onClick={()=>setCategory(c)}>{c}</button>)}</nav>
-
-    <main>
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">THE YASRIN COLLECTION</p>
-          <h1>Elegance in<br/><em>Every Detail.</em></h1>
-          <p>Jewellery that makes every moment feel special. Discover timeless pieces with a modern touch.</p>
-          <a href="#shop" className="gold-button">EXPLORE COLLECTION</a>
-        </div>
-        <div className="hero-image" role="img" aria-label="Elegant jewellery display"/>
-      </section>
-
-      <section id="shop" className="shop">
-        <div className="section-head"><div><p className="eyebrow">CURATED FOR YOU</p><h2>Shop the collection</h2></div>
-          <select value={sort} onChange={e=>setSort(e.target.value)} aria-label="Sort products">
-            <option value="featured">Featured</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option>
-          </select>
-        </div>
-        <div className="products">
-          {visible.map(p=><article className="product" key={p.id}>
-            <div className="product-photo" onClick={()=>setSelected(p)}>
-              <img src={p.image} alt={p.name} loading="lazy"/>
-              {p.tag && <span className="tag">{p.tag}</span>}
-              <button className="wish" onClick={e=>{e.stopPropagation();toggleWish(p.id)}} aria-label="Add to wishlist"><Heart size={18} fill={wishlist.includes(p.id)?"#a77c35":"none"}/></button>
-            </div>
-            <div className="product-info"><p className="category">{p.category}</p><h3>{p.name}</h3>
-              <p className="price">{money(p.price)} {p.oldPrice && <del>{money(p.oldPrice)}</del>}</p>
-              <button className="add-button" onClick={()=>addToCart(p)}>ADD TO BAG</button>
-            </div>
-          </article>)}
-        </div>
-        {visible.length===0 && <p className="empty">No products found. Try another search.</p>}
-      </section>
-      <section className="brand-note"><p className="eyebrow">OUR PROMISE</p><h2>Made to be remembered.</h2><p>Thoughtful details. Everyday elegance. A little something that feels like you.</p></section>
-    </main>
-    <footer><a className="footer-logo" href="#">YASRIN</a><p>Elegance in Every Detail.</p><small>© {new Date().getFullYear()} YASRIN. All rights reserved.</small></footer>
-
-    {selected && <div className="overlay" onClick={()=>setSelected(null)}><div className="modal" onClick={e=>e.stopPropagation()}>
-      <button className="close" onClick={()=>setSelected(null)}><X/></button><img src={selected.image} alt={selected.name}/>
-      <div><p className="category">{selected.category}</p><h2>{selected.name}</h2><p className="price">{money(selected.price)}</p><p>{selected.description}</p><button className="gold-button" onClick={()=>{addToCart(selected);setSelected(null)}}>ADD TO BAG</button></div>
-    </div></div>}
-
-    {cartOpen && <div className="overlay drawer-overlay" onClick={()=>setCartOpen(false)}><aside className="drawer" onClick={e=>e.stopPropagation()}>
-      <div className="drawer-head"><h2>Your bag</h2><button className="icon-btn" onClick={()=>setCartOpen(false)}><X/></button></div>
-      {cart.length===0 ? <p>Your bag is empty.</p> : cart.map(item=><div className="cart-row" key={item.id}>
-        <img src={item.image} alt={item.name}/><div className="cart-details"><b>{item.name}</b><p>{money(item.price)}</p><div className="qty"><button onClick={()=>changeQty(item.id,-1)}><Minus size={14}/></button><span>{item.qty}</span><button onClick={()=>changeQty(item.id,1)}><Plus size={14}/></button></div></div>
-      </div>)}
-      <div className="cart-total"><span>Subtotal</span><b>{money(total)}</b></div>
-      <p className="checkout-note">Demo storefront only: checkout and online payment are not connected yet.</p>
-    </aside></div>}
-    
-    {showAuth && <Auth onClose={() => setShowAuth(false)} />}
-
-  </div>;
 }
 
 createRoot(document.getElementById("root")).render(<App />);
