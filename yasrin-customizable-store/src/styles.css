@@ -1282,3 +1282,51 @@ button,
   }
 
 }
+/* YASRIN - Side-by-side Mobile Account Layout */
+@media (max-width: 650px) {
+
+  .profile-dashboard {
+    display: flex !important;
+    flex-direction: row !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+  }
+
+  /* Left MY ACCOUNT sidebar */
+  .profile-sidebar {
+    width: 34% !important;
+    min-width: 34% !important;
+    max-width: 34% !important;
+    flex: 0 0 34% !important;
+    padding: 12px 7px !important;
+    overflow-y: auto !important;
+  }
+
+  .profile-menu {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 34px !important;
+    padding: 7px 5px !important;
+    font-size: 10px !important;
+    white-space: normal !important;
+    justify-content: flex-start !important;
+  }
+
+  /* Right profile section */
+  .profile-content {
+    width: 66% !important;
+    min-width: 0 !important;
+    flex: 1 1 66% !important;
+    padding: 15px 10px !important;
+    overflow-y: auto !important;
+  }
+
+  .profile-content input {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+}
