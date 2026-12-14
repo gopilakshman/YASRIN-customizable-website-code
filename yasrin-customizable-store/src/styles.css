@@ -1113,3 +1113,36 @@ button,
   border-radius: 35px !important;
   overflow: hidden;
 }
+/* YASRIN - Mobile Profile Panel */
+@media (max-width: 650px) {
+  .profile-overlay {
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .profile-dashboard {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    min-height: 100dvh !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    overflow-y: auto !important;
+    flex-direction: column !important;
+  }
+
+  .profile-sidebar {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+  }
+
+  .profile-content {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 24px 18px !important;
+  }
+}
