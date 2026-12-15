@@ -4,7 +4,7 @@ import { supabase } from "./lib/supabase";
 import {
   X, User, LogOut, Lock,
   ShoppingBag, Heart, MapPin, Settings, Mail,
-  Trash2
+  Trash2, Plus, Edit2, Save
 } from "lucide-react";
 
 const money = (amount) =>
@@ -13,6 +13,17 @@ const money = (amount) =>
     currency: "INR",
     maximumFractionDigits: 0
   }).format(Number(amount) || 0);
+
+const emptyAddress = {
+  customer_name: "",
+  phone: "",
+  address_line1: "",
+  address_line2: "",
+  city: "",
+  district: "",
+  state: "Tamil Nadu",
+  postal_code: ""
+};
 
 export default function Profile({
   user,
@@ -32,18 +43,25 @@ export default function Profile({
   const [newEmail, setNewEmail] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
   const [savedProducts, setSavedProducts] = useState([]);
   const [wishlistLoading, setWishlistLoading] = useState(false);
+
+  const [addresses, setAddresses] = useState([]);
+  const [addressLoading, setAddressLoading] = useState(false);
+  const [addressFormOpen, setAddressFormOpen] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(null);
+  const [addressForm, setAddressForm] = useState(emptyAddress);
 
   const menu = [
     { id: "profile", label: "My Profile", icon: User },
     { id: "orders", label: "My Orders", icon: ShoppingBag },
     { id: "wishlist", label: "My Wishlist", icon: Heart },
     { id: "addresses", label: "My Addresses", icon: MapPin },
-    { id: "settings", label: "Account Settings", icon: Settings },
+    { id: "settings", label: "Account Settings", icon: Settings }
   ];
 
-  // LOAD CUSTOMER WISHLIST
+  // LOAD WISHLIST
   async function loadWishlist() {
     if (!user?.id) return;
 
@@ -80,10 +98,117 @@ export default function Profile({
   }
 
   useEffect(() => {
-    if (activeTab === "wishlist") {
-      loadWishlist();
-    }
+    if (activeTab === "wishlist") loadWishlist();
   }, [activeTab, user?.id]);
+
+  // LOAD SAVED ADDRESSES
+  async function loadAddresses() {
+    if (!user?.id) return;
+
+    setAddressLoading(true);
+    setMessage("");
+
+    const { data, error } = await supabase
+      .from("customer_addresses")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setMessage("Unable to load addresses: " + error.message);
+      setAddresses([]);
+    } else {
+      setAddresses(data || []);
+    }
+
+    setAddressLoading(false);
+  }
+
+  useEffect(() => {
+    if (activeTab === "addresses") loadAddresses();
+  }, [activeTab, user?.id]);
+
+  // SAVE OR UPDATE ADDRESS
+  async function saveAddress(e) {
+    e.preventDefault();
+
+    if (!user?.id) return;
+
+    setLoading(true);
+    setMessage("");
+
+    const payload = {
+      ...addressForm,
+      user_id: user.id
+    };
+
+    let result;
+
+    if (editingAddress) {
+      result = await supabase
+        .from("customer_addresses")
+        .update(payload)
+        .eq("id", editingAddress)
+        .eq("user_id", user.id);
+    } else {
+      result = await supabase
+        .from("customer_addresses")
+        .insert(payload);
+    }
+
+    setLoading(false);
+
+    if (result.error) {
+      setMessage("Unable to save address: " + result.error.message);
+      return;
+    }
+
+    setMessage("Address saved successfully!");
+    setAddressForm(emptyAddress);
+    setAddressFormOpen(false);
+    setEditingAddress(null);
+
+    await loadAddresses();
+  }
+
+  // EDIT ADDRESS
+  function editAddress(address) {
+    setAddressForm({
+      customer_name: address.customer_name || "",
+      phone: address.phone || "",
+      address_line1: address.address_line1 || "",
+      address_line2: address.address_line2 || "",
+      city: address.city || "",
+      district: address.district || "",
+      state: address.state || "Tamil Nadu",
+      postal_code: address.postal_code || ""
+    });
+
+    setEditingAddress(address.id);
+    setAddressFormOpen(true);
+    setMessage("");
+  }
+
+  // DELETE ADDRESS
+  async function deleteAddress(id) {
+    if (!window.confirm("Are you sure you want to delete this address?")) {
+      return;
+    }
+
+    const { error } = await supabase
+      .from("customer_addresses")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+
+    if (error) {
+      setMessage("Unable to delete address: " + error.message);
+      return;
+    }
+
+    setAddresses((old) => old.filter((item) => item.id !== id));
+    setMessage("Address deleted successfully.");
+  }
 
   // SAVE PROFILE
   async function saveProfile(e) {
@@ -146,9 +271,7 @@ export default function Profile({
     setLoading(true);
     setMessage("");
 
-    const { error } = await supabase.auth.updateUser({
-      email
-    });
+    const { error } = await supabase.auth.updateUser({ email });
 
     setLoading(false);
 
@@ -157,7 +280,7 @@ export default function Profile({
     } else {
       setNewEmail("");
       setMessage(
-        "Confirmation email sent! Please check your new email address and follow the confirmation link."
+        "Confirmation email sent! Please check your new email address."
       );
     }
   }
@@ -217,6 +340,7 @@ export default function Profile({
                 onClick={() => {
                   setActiveTab(item.id);
                   setMessage("");
+                  setAddressFormOpen(false);
                 }}
               >
                 <Icon size={18} />
@@ -279,10 +403,7 @@ export default function Profile({
           {activeTab === "orders" && (
             <>
               <h2>My Orders</h2>
-              <p>
-                Your order history will appear here once checkout
-                and order storage are connected.
-              </p>
+              <p>Your order history will appear here once checkout is connected.</p>
             </>
           )}
 
@@ -353,11 +474,206 @@ export default function Profile({
 
           {activeTab === "addresses" && (
             <>
+              <p className="profile-eyebrow">DELIVERY DETAILS</p>
               <h2>My Addresses</h2>
-              <p>
-                Your delivery addresses will appear here once
-                address management is connected.
-              </p>
+
+              {!addressFormOpen && (
+                <button
+                  type="button"
+                  className="gold-button"
+                  onClick={() => {
+                    setAddressForm(emptyAddress);
+                    setEditingAddress(null);
+                    setAddressFormOpen(true);
+                    setMessage("");
+                  }}
+                >
+                  <Plus size={16} /> ADD NEW ADDRESS
+                </button>
+              )}
+
+              {addressLoading ? (
+                <p>Loading addresses...</p>
+              ) : (
+                <>
+                  {addresses.length === 0 && !addressFormOpen && (
+                    <div style={{ padding: "35px 10px", textAlign: "center" }}>
+                      <MapPin size={38} strokeWidth={1.2} />
+                      <h3>No saved addresses</h3>
+                      <p>Add an address for your YASRIN deliveries.</p>
+                    </div>
+                  )}
+
+                  {addresses.map((address) => (
+                    <div
+                      key={address.id}
+                      className="account-setting-section"
+                      style={{ marginTop: "20px" }}
+                    >
+                      <h3>{address.customer_name}</h3>
+                      <p>{address.phone}</p>
+                      <p>{address.address_line1}</p>
+                      {address.address_line2 && <p>{address.address_line2}</p>}
+                      <p>
+                        {address.city}, {address.district}
+                      </p>
+                      <p>
+                        {address.state} - {address.postal_code}
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => editAddress(address)}
+                      >
+                        <Edit2 size={15} /> Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => deleteAddress(address.id)}
+                        style={{ marginLeft: "10px" }}
+                      >
+                        <Trash2 size={15} /> Delete
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
+
+              {addressFormOpen && (
+                <form
+                  className="profile-form"
+                  onSubmit={saveAddress}
+                  style={{ marginTop: "25px" }}
+                >
+                  <h3>
+                    {editingAddress ? "Edit Address" : "New Delivery Address"}
+                  </h3>
+
+                  <label>Full Name</label>
+                  <input
+                    required
+                    value={addressForm.customer_name}
+                    onChange={(e) =>
+                      setAddressForm({
+                        ...addressForm,
+                        customer_name: e.target.value
+                      })
+                    }
+                    placeholder="Full name"
+                  />
+
+                  <label>Mobile Number</label>
+                  <input
+                    required
+                    type="tel"
+                    pattern="[0-9]{10}"
+                    maxLength={10}
+                    value={addressForm.phone}
+                    onChange={(e) =>
+                      setAddressForm({
+                        ...addressForm,
+                        phone: e.target.value.replace(/\D/g, "")
+                      })
+                    }
+                    placeholder="10-digit mobile number"
+                  />
+
+                  <label>Door Number and Street</label>
+                  <input
+                    required
+                    value={addressForm.address_line1}
+                    onChange={(e) =>
+                      setAddressForm({
+                        ...addressForm,
+                        address_line1: e.target.value
+                      })
+                    }
+                    placeholder="House number, street"
+                  />
+
+                  <label>Area / Landmark</label>
+                  <input
+                    value={addressForm.address_line2}
+                    onChange={(e) =>
+                      setAddressForm({
+                        ...addressForm,
+                        address_line2: e.target.value
+                      })
+                    }
+                    placeholder="Area or landmark"
+                  />
+
+                  <label>City</label>
+                  <input
+                    required
+                    value={addressForm.city}
+                    onChange={(e) =>
+                      setAddressForm({
+                        ...addressForm,
+                        city: e.target.value
+                      })
+                    }
+                    placeholder="City"
+                  />
+
+                  <label>District</label>
+                  <input
+                    value={addressForm.district}
+                    onChange={(e) =>
+                      setAddressForm({
+                        ...addressForm,
+                        district: e.target.value
+                      })
+                    }
+                    placeholder="District"
+                  />
+
+                  <label>State</label>
+                  <input
+                    required
+                    value={addressForm.state}
+                    onChange={(e) =>
+                      setAddressForm({
+                        ...addressForm,
+                        state: e.target.value
+                      })
+                    }
+                  />
+
+                  <label>PIN Code</label>
+                  <input
+                    required
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    value={addressForm.postal_code}
+                    onChange={(e) =>
+                      setAddressForm({
+                        ...addressForm,
+                        postal_code: e.target.value.replace(/\D/g, "")
+                      })
+                    }
+                    placeholder="6-digit PIN code"
+                  />
+
+                  <button type="submit" disabled={loading}>
+                    <Save size={16} />
+                    {loading ? "SAVING..." : "SAVE ADDRESS"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddressFormOpen(false);
+                      setEditingAddress(null);
+                    }}
+                  >
+                    CANCEL
+                  </button>
+                </form>
+              )}
             </>
           )}
 
@@ -368,24 +684,15 @@ export default function Profile({
               <p>Manage your YASRIN account and security settings.</p>
 
               <div className="account-setting-section">
-                <h3>
-                  <Lock size={18} /> Password
-                </h3>
+                <h3><Lock size={18} /> Password</h3>
                 <p>Keep your account secure with a strong password.</p>
-                <button
-                  type="button"
-                  onClick={changePassword}
-                  disabled={loading}
-                >
+                <button type="button" onClick={changePassword} disabled={loading}>
                   Change Password
                 </button>
               </div>
 
               <div className="account-setting-section">
-                <h3>
-                  <Mail size={18} /> Email Address
-                </h3>
-
+                <h3><Mail size={18} /> Email Address</h3>
                 <p>
                   Current email: <strong>{user?.email}</strong>
                 </p>

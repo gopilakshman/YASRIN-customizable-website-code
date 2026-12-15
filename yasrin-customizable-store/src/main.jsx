@@ -35,6 +35,7 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true);
 
   const [category, setCategory] = useState("All");
+  const [page, setPage] = useState("home");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("featured");
 
@@ -207,23 +208,56 @@ function App() {
 
   // DYNAMIC CATEGORIES
   const categories = useMemo(
-    () => ["All", ...new Set(storeProducts.map((p) => p.category))],
+    () => [...new Set(storeProducts.map((p) => p.category))],
     [storeProducts]
   );
 
-  // SEARCH AND SORT
+  // CATEGORY IMAGES
+  const categoryItems = useMemo(
+    () =>
+      categories.map((c) => ({
+        name: c,
+        image:
+          storeProducts.find(
+            (p) => p.category === c && p.image
+          )?.image || ""
+      })),
+    [categories, storeProducts]
+  );
+
+  // FILTER AND SORT PRODUCTS
   const visible = useMemo(() => {
     let list = storeProducts.filter(
       (p) =>
-        (category === "All" || p.category === category) &&
+        p.category === category &&
         p.name.toLowerCase().includes(search.toLowerCase())
     );
 
-    if (sort === "low") list.sort((a, b) => a.price - b.price);
-    if (sort === "high") list.sort((a, b) => b.price - a.price);
+    if (sort === "low") {
+      list.sort((a, b) => a.price - b.price);
+    }
+
+    if (sort === "high") {
+      list.sort((a, b) => b.price - a.price);
+    }
 
     return list;
   }, [storeProducts, category, search, sort]);
+
+  // NAVIGATION
+  function goHome() {
+    setPage("home");
+    setCategory("All");
+    setSearch("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openCategory(categoryName) {
+    setCategory(categoryName);
+    setSearch("");
+    setPage("category");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   // ACCOUNT MENU
   const openAccountMenu = () => {
@@ -241,7 +275,7 @@ function App() {
     }
   };
 
-  // ADD PRODUCT TO CUSTOMER CART
+  // ADD PRODUCT TO CART
   async function addToCart(product) {
     if (authLoading) return;
 
@@ -285,7 +319,7 @@ function App() {
     setCartOpen(true);
   }
 
-  // CHANGE PRODUCT QUANTITY
+  // CHANGE CART QUANTITY
   async function changeQty(id, delta) {
     if (!user) return;
 
@@ -341,7 +375,7 @@ function App() {
     0
   );
 
-  // ADD OR REMOVE WISHLIST ITEM
+  // ADD OR REMOVE WISHLIST
   async function toggleWish(productId) {
     if (authLoading) return;
 
@@ -382,7 +416,7 @@ function App() {
     }
   }
 
-  // REMOVE ITEM FROM PROFILE WISHLIST
+  // REMOVE FROM PROFILE WISHLIST
   async function removeWishlistItem(productId) {
     if (!user) return;
 
@@ -406,10 +440,12 @@ function App() {
 
   return (
     <div>
+      {/* ANNOUNCEMENT */}
       <div className="announcement">
         A LITTLE LUXURY, DELIVERED WITH LOVE · SHIPPING ACROSS TAMIL NADU
       </div>
 
+      {/* HEADER */}
       <header className="header">
         <button
           className="icon-btn mobile-menu"
@@ -420,7 +456,7 @@ function App() {
           <Menu />
         </button>
 
-        <a className="logo" href="#">
+        <a className="logo" href="#" onClick={goHome}>
           <span>YASRIN</span>
           <small>ELEGANCE IN EVERY DETAIL</small>
         </a>
@@ -444,12 +480,22 @@ function App() {
         </button>
       </header>
 
+      {/* NAVIGATION */}
       <nav className="nav">
+        <button
+          className={page === "home" ? "active" : ""}
+          onClick={goHome}
+        >
+          HOME
+        </button>
+
         {categories.map((c) => (
           <button
             key={c}
-            className={category === c ? "active" : ""}
-            onClick={() => setCategory(c)}
+            className={
+              page === "category" && category === c ? "active" : ""
+            }
+            onClick={() => openCategory(c)}
           >
             {c}
           </button>
@@ -457,141 +503,238 @@ function App() {
       </nav>
 
       <main>
-        <section className="hero">
-          <div className="hero-copy">
-            <p className="eyebrow">THE YASRIN COLLECTION</p>
-            <h1>
-              Elegance in
-              <br />
-              <em>Every Detail.</em>
-            </h1>
-            <p>
-              Jewellery that makes every moment feel special.
-              Discover timeless pieces with a modern touch.
-            </p>
-            <a href="#shop" className="gold-button">
-              EXPLORE COLLECTION
-            </a>
-          </div>
+        {/* HOMEPAGE */}
+        {page === "home" && (
+          <>
+            {/* HERO */}
+            <section className="hero">
+              <div className="hero-copy">
+                <p className="eyebrow">THE YASRIN COLLECTION</p>
 
-          <div
-            className="hero-image"
-            role="img"
-            aria-label="Elegant jewellery display"
-          />
-        </section>
+                <h1>
+                  Elegance in
+                  <br />
+                  <em>Every Detail.</em>
+                </h1>
 
-        <section id="shop" className="shop">
-          <div className="section-head">
-            <div>
-              <p className="eyebrow">CURATED FOR YOU</p>
-              <h2>Shop the collection</h2>
-            </div>
+                <p>
+                  Jewellery that makes every moment feel special.
+                  Discover timeless pieces with a modern touch.
+                </p>
 
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              aria-label="Sort products"
-            >
-              <option value="featured">Featured</option>
-              <option value="low">Price: low to high</option>
-              <option value="high">Price: high to low</option>
-            </select>
-          </div>
-
-          {productsLoading && (
-            <p className="empty">Loading YASRIN collection...</p>
-          )}
-
-          {productError && (
-            <p className="empty">
-              Unable to load products: {productError}
-            </p>
-          )}
-
-          {!productsLoading && !productError && (
-            <>
-              <div className="products">
-                {visible.map((p) => (
-                  <article className="product" key={p.id}>
-                    <div
-                      className="product-photo"
-                      onClick={() => setSelected(p)}
-                    >
-                      <img src={p.image} alt={p.name} loading="lazy" />
-
-                      {p.tag && <span className="tag">{p.tag}</span>}
-
-                      <button
-                        className="wish"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleWish(p.id);
-                        }}
-                        aria-label={
-                          wishlist.includes(p.id)
-                            ? "Remove from wishlist"
-                            : "Add to wishlist"
-                        }
-                      >
-                        <Heart
-                          size={18}
-                          fill={wishlist.includes(p.id) ? "#a77c35" : "none"}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="product-info">
-                      <p className="category">{p.category}</p>
-                      <h3>{p.name}</h3>
-
-                      <p className="price">
-                        {money(p.price)}{" "}
-                        {p.oldPrice && <del>{money(p.oldPrice)}</del>}
-                      </p>
-
-                      <button
-                        className="add-button"
-                        onClick={() => addToCart(p)}
-                      >
-                        ADD TO BAG
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                <button
+                  className="gold-button"
+                  onClick={() =>
+                    document.getElementById("shop")?.scrollIntoView({
+                      behavior: "smooth"
+                    })
+                  }
+                >
+                  EXPLORE COLLECTION
+                </button>
               </div>
 
-              {visible.length === 0 && (
+              <div
+                className="hero-image"
+                role="img"
+                aria-label="Elegant jewellery display"
+              />
+            </section>
+
+            {/* SHOP BY CATEGORY */}
+            <section id="shop" className="shop category-section">
+              <div className="category-heading">
+                <p className="eyebrow">EXPLORE YASRIN</p>
+                <h2>Shop by Category</h2>
+              </div>
+
+              {productsLoading && (
+                <p className="empty">Loading categories...</p>
+              )}
+
+              {productError && (
                 <p className="empty">
-                  No products found. Try another search.
+                  Unable to load categories: {productError}
                 </p>
               )}
-            </>
-          )}
-        </section>
 
-        <section className="brand-note">
-          <p className="eyebrow">OUR PROMISE</p>
-          <h2>Made to be remembered.</h2>
-          <p>
-            Thoughtful details. Everyday elegance.
-            A little something that feels like you.
-          </p>
-        </section>
+              {!productsLoading && !productError && (
+                <>
+                  {categoryItems.length === 0 ? (
+                    <p className="empty">
+                      Categories will appear here soon.
+                    </p>
+                  ) : (
+                    <div className="category-grid">
+                      {categoryItems.map((item) => (
+                        <button
+                          className="category-card"
+                          key={item.name}
+                          onClick={() => openCategory(item.name)}
+                        >
+                          <div className="category-image">
+                            {item.image && (
+                              <img
+                                src={item.image}
+                                alt={item.name}
+                                loading="lazy"
+                              />
+                            )}
+                          </div>
+
+                          <span>{item.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+
+            {/* BRAND PROMISE */}
+            <section className="brand-note">
+              <p className="eyebrow">OUR PROMISE</p>
+              <h2>Made to be remembered.</h2>
+              <p>
+                Thoughtful details. Everyday elegance.
+                A little something that feels like you.
+              </p>
+            </section>
+          </>
+        )}
+
+        {/* CATEGORY PAGE */}
+        {page === "category" && (
+          <section className="shop category-products-page">
+            <div className="category-page-head">
+              <button
+                className="home-back-button"
+                onClick={goHome}
+              >
+                ← HOME
+              </button>
+
+              <div>
+                <p className="eyebrow">EXPLORE YASRIN</p>
+                <h2>{category}</h2>
+              </div>
+
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+                aria-label="Sort products"
+              >
+                <option value="featured">Featured</option>
+                <option value="low">Price: low to high</option>
+                <option value="high">Price: high to low</option>
+              </select>
+            </div>
+
+            {productsLoading && (
+              <p className="empty">Loading products...</p>
+            )}
+
+            {productError && (
+              <p className="empty">
+                Unable to load products: {productError}
+              </p>
+            )}
+
+            {!productsLoading && !productError && (
+              <>
+                <div className="products">
+                  {visible.map((p) => (
+                    <article className="product" key={p.id}>
+                      <div
+                        className="product-photo"
+                        onClick={() => setSelected(p)}
+                      >
+                        <img
+                          src={p.image}
+                          alt={p.name}
+                          loading="lazy"
+                        />
+
+                        {p.tag && (
+                          <span className="tag">{p.tag}</span>
+                        )}
+
+                        <button
+                          className="wish"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleWish(p.id);
+                          }}
+                          aria-label={
+                            wishlist.includes(p.id)
+                              ? "Remove from wishlist"
+                              : "Add to wishlist"
+                          }
+                        >
+                          <Heart
+                            size={18}
+                            fill={
+                              wishlist.includes(p.id)
+                                ? "#a77c35"
+                                : "none"
+                            }
+                          />
+                        </button>
+                      </div>
+
+                      <div className="product-info">
+                        <p className="category">{p.category}</p>
+                        <h3>{p.name}</h3>
+
+                        <p className="price">
+                          {money(p.price)}{" "}
+                          {p.oldPrice && <del>{money(p.oldPrice)}</del>}
+                        </p>
+
+                        <button
+                          className="add-button"
+                          onClick={() => addToCart(p)}
+                        >
+                          ADD TO BAG
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {visible.length === 0 && (
+                  <p className="empty">
+                    No products found in this category.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
       </main>
 
+      {/* FOOTER */}
       <footer>
-        <a className="footer-logo" href="#">YASRIN</a>
+        <a className="footer-logo" href="#" onClick={goHome}>
+          YASRIN
+        </a>
         <p>Elegance in Every Detail.</p>
         <small>
           © {new Date().getFullYear()} YASRIN. All rights reserved.
         </small>
       </footer>
 
+      {/* PRODUCT DETAILS */}
       {selected && (
         <div className="overlay" onClick={() => setSelected(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <button className="close" onClick={() => setSelected(null)}>
+          <div
+            className="modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              className="close"
+              onClick={() => setSelected(null)}
+            >
               <X />
             </button>
 
@@ -617,15 +760,22 @@ function App() {
         </div>
       )}
 
+      {/* CART DRAWER */}
       {cartOpen && (
         <div
           className="overlay drawer-overlay"
           onClick={() => setCartOpen(false)}
         >
-          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+          <aside
+            className="drawer"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="drawer-head">
               <h2>Your bag</h2>
-              <button className="icon-btn" onClick={() => setCartOpen(false)}>
+              <button
+                className="icon-btn"
+                onClick={() => setCartOpen(false)}
+              >
                 <X />
               </button>
             </div>
@@ -644,13 +794,17 @@ function App() {
                     <p>{money(item.price)}</p>
 
                     <div className="qty">
-                      <button onClick={() => changeQty(item.id, -1)}>
+                      <button
+                        onClick={() => changeQty(item.id, -1)}
+                      >
                         <Minus size={14} />
                       </button>
 
                       <span>{item.qty}</span>
 
-                      <button onClick={() => changeQty(item.id, 1)}>
+                      <button
+                        onClick={() => changeQty(item.id, 1)}
+                      >
                         <Plus size={14} />
                       </button>
                     </div>
@@ -671,10 +825,12 @@ function App() {
         </div>
       )}
 
+      {/* AUTHENTICATION */}
       {showAuth && (
         <Auth onClose={() => setShowAuth(false)} />
       )}
 
+      {/* CUSTOMER PROFILE */}
       {showProfile && user && (
         <Profile
           user={user}
@@ -684,6 +840,7 @@ function App() {
         />
       )}
 
+      {/* OWNER DASHBOARD */}
       {showOwnerDashboard &&
         user?.email?.toLowerCase() === OWNER_EMAIL && (
           <OwnerDashboard
