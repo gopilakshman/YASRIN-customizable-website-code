@@ -38,6 +38,7 @@ export default function OwnerDashboard({ user, onClose }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [message, setMessage] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [showForm, setShowForm] = useState(false);
@@ -46,6 +47,24 @@ export default function OwnerDashboard({ user, onClose }) {
 
   const isOwner =
     user?.email?.toLowerCase() === OWNER_EMAIL;
+
+  // OWNER LOGOUT
+  async function handleLogout() {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+    setMessage("");
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setMessage("Logout failed: " + error.message);
+      setLoggingOut(false);
+      return;
+    }
+
+    onClose();
+  }
 
   async function loadProducts() {
     setLoading(true);
@@ -254,9 +273,14 @@ export default function OwnerDashboard({ user, onClose }) {
 
           <div className="owner-sidebar-bottom">
             <p>{user.email}</p>
-            <button className="owner-nav" onClick={onClose}>
+
+            <button
+              className="owner-nav"
+              onClick={handleLogout}
+              disabled={loggingOut}
+            >
               <LogOut size={18} />
-              Close Dashboard
+              {loggingOut ? "Logging Out..." : "Log Out"}
             </button>
           </div>
         </aside>
