@@ -8,23 +8,23 @@ import {
   X,
   Plus,
   Minus,
-  Menu,
-  User
+  Menu
 } from "lucide-react";
 
-import { products } from "./products";
 import "./styles.css";
 import { supabase } from "./lib/supabase";
 import Auth from "./Auth";
 import Profile from "./Profile";
 import OwnerDashboard from "./OwnerDashboard";
 
+const OWNER_EMAIL = "gopikarate17@gmail.com";
+
 const money = (amount) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0
-  }).format(amount);
+  }).format(amount || 0);
 
 function App() {
   const [showAuth, setShowAuth] = useState(false);
@@ -42,8 +42,12 @@ function App() {
   const [wishlist, setWishlist] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [selected, setSelected] = useState(null);
-  const [storeProducts, setStoreProducts] = useState(products);
 
+  const [storeProducts, setStoreProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productError, setProductError] = useState("");
+
+  // AUTHENTICATION
   useEffect(() => {
     let mounted = true;
 
@@ -67,13 +71,72 @@ function App() {
     };
   }, []);
 
-  const categories = [
-    "All",
-    ...new Set(products.map((p) => p.category))
-  ];
+  // LOAD PRODUCTS FROM SUPABASE
+  async function loadStoreProducts() {
+    setProductsLoading(true);
+    setProductError("");
 
+    const { data, error } = await supabase
+      .from("products")
+      .select("*")
+      .eq("active", true)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setProductError(error.message);
+      setStoreProducts([]);
+    } else {
+      setStoreProducts(
+        (data || []).map((p) => ({
+          id: p.id,
+          name: p.name || "",
+          category: p.category || "Accessories",
+          price: Number(p.price) || 0,
+          oldPrice: p.old_price ? Number(p.old_price) : null,
+          description: p.description || "",
+          tag: p.tag || "",
+          image: p.image || ""
+        }))
+      );
+    }
+
+    setProductsLoading(false);
+  }
+
+  useEffect(() => {
+    loadStoreProducts();
+
+    const channel = supabase
+      .channel("store-products-changes")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "products"
+        },
+        () => {
+          loadStoreProducts();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  // DYNAMIC CATEGORIES
+  const categories = useMemo(() => {
+    return [
+      "All",
+      ...new Set(storeProducts.map((p) => p.category))
+    ];
+  }, [storeProducts]);
+
+  // SEARCH AND SORT
   const visible = useMemo(() => {
-    let list = products.filter(
+    let list = storeProducts.filter(
       (p) =>
         (category === "All" || p.category === category) &&
         p.name.toLowerCase().includes(search.toLowerCase())
@@ -88,25 +151,25 @@ function App() {
     }
 
     return list;
-  }, [category, search, sort]);
+  }, [storeProducts, category, search, sort]);
 
- const OWNER_EMAIL = "gopikarate17@gmail.com";
+  // ACCOUNT MENU
+  const openAccountMenu = () => {
+    if (authLoading) return;
 
-const openAccountMenu = () => {
-  if (authLoading) return;
+    if (!user) {
+      setShowAuth(true);
+      return;
+    }
 
-  if (!user) {
-    setShowAuth(true);
-    return;
-  }
+    if (user.email?.toLowerCase() === OWNER_EMAIL) {
+      setShowOwnerDashboard(true);
+    } else {
+      setShowProfile(true);
+    }
+  };
 
-  if (user.email?.toLowerCase() === OWNER_EMAIL) {
-    setShowOwnerDashboard(true);
-  } else {
-    setShowProfile(true);
-  }
-};
-
+  // CART
   const addToCart = (product) => {
     setCart((old) => {
       const found = old.find((item) => item.id === product.id);
@@ -139,6 +202,7 @@ const openAccountMenu = () => {
     0
   );
 
+  // WISHLIST
   const toggleWish = (id) =>
     setWishlist((old) =>
       old.includes(id)
@@ -153,7 +217,6 @@ const openAccountMenu = () => {
       </div>
 
       <header className="header">
-
         <button
           className="icon-btn mobile-menu"
           aria-label="Open account menu"
@@ -187,7 +250,6 @@ const openAccountMenu = () => {
             {cart.reduce((s, i) => s + i.qty, 0)}
           </span>
         </button>
-
       </header>
 
       <nav className="nav">
@@ -245,60 +307,80 @@ const openAccountMenu = () => {
             </select>
           </div>
 
-          <div className="products">
-            {visible.map((p) => (
-              <article className="product" key={p.id}>
-                <div
-                  className="product-photo"
-                  onClick={() => setSelected(p)}
-                >
-                  <img src={p.image} alt={p.name} loading="lazy" />
+          {productsLoading && (
+            <p className="empty">Loading YASRIN collection...</p>
+          )}
 
-                  {p.tag && <span className="tag">{p.tag}</span>}
-
-                  <button
-                    className="wish"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleWish(p.id);
-                    }}
-                    aria-label="Add to wishlist"
-                  >
-                    <Heart
-                      size={18}
-                      fill={
-                        wishlist.includes(p.id)
-                          ? "#a77c35"
-                          : "none"
-                      }
-                    />
-                  </button>
-                </div>
-
-                <div className="product-info">
-                  <p className="category">{p.category}</p>
-                  <h3>{p.name}</h3>
-
-                  <p className="price">
-                    {money(p.price)}{" "}
-                    {p.oldPrice && <del>{money(p.oldPrice)}</del>}
-                  </p>
-
-                  <button
-                    className="add-button"
-                    onClick={() => addToCart(p)}
-                  >
-                    ADD TO BAG
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          {visible.length === 0 && (
+          {productError && (
             <p className="empty">
-              No products found. Try another search.
+              Unable to load products: {productError}
             </p>
+          )}
+
+          {!productsLoading && !productError && (
+            <>
+              <div className="products">
+                {visible.map((p) => (
+                  <article className="product" key={p.id}>
+                    <div
+                      className="product-photo"
+                      onClick={() => setSelected(p)}
+                    >
+                      <img
+                        src={p.image}
+                        alt={p.name}
+                        loading="lazy"
+                      />
+
+                      {p.tag && <span className="tag">{p.tag}</span>}
+
+                      <button
+                        className="wish"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleWish(p.id);
+                        }}
+                        aria-label="Add to wishlist"
+                      >
+                        <Heart
+                          size={18}
+                          fill={
+                            wishlist.includes(p.id)
+                              ? "#a77c35"
+                              : "none"
+                          }
+                        />
+                      </button>
+                    </div>
+
+                    <div className="product-info">
+                      <p className="category">{p.category}</p>
+                      <h3>{p.name}</h3>
+
+                      <p className="price">
+                        {money(p.price)}{" "}
+                        {p.oldPrice && (
+                          <del>{money(p.oldPrice)}</del>
+                        )}
+                      </p>
+
+                      <button
+                        className="add-button"
+                        onClick={() => addToCart(p)}
+                      >
+                        ADD TO BAG
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {visible.length === 0 && (
+                <p className="empty">
+                  No products found. Try another search.
+                </p>
+              )}
+            </>
           )}
         </section>
 
@@ -431,13 +513,14 @@ const openAccountMenu = () => {
           onClose={() => setShowProfile(false)}
         />
       )}
+
       {showOwnerDashboard &&
-        user?.email?.toLowerCase() === "gopikarate17@gmail.com" && (
+        user?.email?.toLowerCase() === OWNER_EMAIL && (
           <OwnerDashboard
             user={user}
             onClose={() => setShowOwnerDashboard(false)}
           />
-        )}  
+        )}
     </div>
   );
 }
