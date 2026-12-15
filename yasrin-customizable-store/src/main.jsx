@@ -17,6 +17,7 @@ import "./styles.css";
 import { supabase } from "./lib/supabase";
 import Auth from "./Auth";
 import Profile from "./Profile";
+import OwnerDashboard from "./OwnerDashboard";
 
 const money = (amount) =>
   new Intl.NumberFormat("en-IN", {
@@ -28,6 +29,7 @@ const money = (amount) =>
 function App() {
   const [showAuth, setShowAuth] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [showOwnerDashboard, setShowOwnerDashboard] = useState(false);
 
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -40,6 +42,7 @@ function App() {
   const [wishlist, setWishlist] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [storeProducts, setStoreProducts] = useState(products);
 
   useEffect(() => {
     let mounted = true;
@@ -87,15 +90,22 @@ function App() {
     return list;
   }, [category, search, sort]);
 
-  const openAccountMenu = () => {
-    if (authLoading) return;
+ const OWNER_EMAIL = "gopikarate17@gmail.com";
 
-    if (user) {
-      setShowProfile(true);
-    } else {
-      setShowAuth(true);
-    }
-  };
+const openAccountMenu = () => {
+  if (authLoading) return;
+
+  if (!user) {
+    setShowAuth(true);
+    return;
+  }
+
+  if (user.email?.toLowerCase() === OWNER_EMAIL) {
+    setShowOwnerDashboard(true);
+  } else {
+    setShowProfile(true);
+  }
+};
 
   const addToCart = (product) => {
     setCart((old) => {
@@ -421,6 +431,13 @@ function App() {
           onClose={() => setShowProfile(false)}
         />
       )}
+      {showOwnerDashboard &&
+        user?.email?.toLowerCase() === "gopikarate17@gmail.com" && (
+          <OwnerDashboard
+            user={user}
+            onClose={() => setShowOwnerDashboard(false)}
+          />
+        )}  
     </div>
   );
 }
