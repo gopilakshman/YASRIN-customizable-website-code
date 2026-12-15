@@ -39,6 +39,7 @@ function App() {
   const [sort, setSort] = useState("featured");
 
   const [cart, setCart] = useState([]);
+  const [cartLoading, setCartLoading] = useState(false);
   const [wishlist, setWishlist] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -114,9 +115,7 @@ function App() {
           schema: "public",
           table: "products"
         },
-        () => {
-          loadStoreProducts();
-        }
+        () => loadStoreProducts()
       )
       .subscribe();
 
@@ -125,7 +124,7 @@ function App() {
     };
   }, []);
 
-  // LOAD CUSTOMER WISHLIST FROM SUPABASE
+  // LOAD CUSTOMER WISHLIST
   useEffect(() => {
     let active = true;
 
@@ -150,22 +149,67 @@ function App() {
       }
     }
 
-    if (!authLoading) {
-      loadWishlist();
-    }
+    if (!authLoading) loadWishlist();
 
     return () => {
       active = false;
     };
   }, [user?.id, authLoading]);
 
+  // LOAD CUSTOMER CART
+  useEffect(() => {
+    let active = true;
+
+    async function loadCart() {
+      if (!user?.id || productsLoading) {
+        if (!user?.id) setCart([]);
+        return;
+      }
+
+      setCartLoading(true);
+
+      const { data, error } = await supabase
+        .from("cart_items")
+        .select("product_id, quantity")
+        .eq("user_id", user.id);
+
+      if (!active) return;
+
+      if (error) {
+        console.error("Cart loading error:", error.message);
+        alert("Unable to load your cart: " + error.message);
+        setCart([]);
+      } else {
+        const savedCart = (data || [])
+          .map((item) => {
+            const product = storeProducts.find(
+              (p) => p.id === item.product_id
+            );
+
+            return product
+              ? { ...product, qty: item.quantity }
+              : null;
+          })
+          .filter(Boolean);
+
+        setCart(savedCart);
+      }
+
+      setCartLoading(false);
+    }
+
+    if (!authLoading) loadCart();
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id, authLoading, productsLoading, storeProducts]);
+
   // DYNAMIC CATEGORIES
-  const categories = useMemo(() => {
-    return [
-      "All",
-      ...new Set(storeProducts.map((p) => p.category))
-    ];
-  }, [storeProducts]);
+  const categories = useMemo(
+    () => ["All", ...new Set(storeProducts.map((p) => p.category))],
+    [storeProducts]
+  );
 
   // SEARCH AND SORT
   const visible = useMemo(() => {
@@ -175,13 +219,8 @@ function App() {
         p.name.toLowerCase().includes(search.toLowerCase())
     );
 
-    if (sort === "low") {
-      list.sort((a, b) => a.price - b.price);
-    }
-
-    if (sort === "high") {
-      list.sort((a, b) => b.price - a.price);
-    }
+    if (sort === "low") list.sort((a, b) => a.price - b.price);
+    if (sort === "high") list.sort((a, b) => b.price - a.price);
 
     return list;
   }, [storeProducts, category, search, sort]);
@@ -202,36 +241,103 @@ function App() {
     }
   };
 
-  // CART
-  const addToCart = (product) => {
+  // ADD PRODUCT TO CUSTOMER CART
+  async function addToCart(product) {
+    if (authLoading) return;
+
+    if (!user) {
+      setShowAuth(true);
+      alert("Please sign in to save products in your shopping bag.");
+      return;
+    }
+
+    const existing = cart.find((item) => item.id === product.id);
+    const newQuantity = existing ? existing.qty + 1 : 1;
+
+    const { error } = await supabase
+      .from("cart_items")
+      .upsert(
+        {
+          user_id: user.id,
+          product_id: product.id,
+          quantity: newQuantity
+        },
+        { onConflict: "user_id,product_id" }
+      );
+
+    if (error) {
+      alert("Unable to add product to cart: " + error.message);
+      return;
+    }
+
     setCart((old) => {
-      const found = old.find((item) => item.id === product.id);
+      const found = old.some((item) => item.id === product.id);
 
       return found
         ? old.map((item) =>
             item.id === product.id
-              ? { ...item, qty: item.qty + 1 }
+              ? { ...item, qty: newQuantity }
               : item
           )
         : [...old, { ...product, qty: 1 }];
     });
 
     setCartOpen(true);
-  };
+  }
 
-  const changeQty = (id, delta) =>
+  // CHANGE PRODUCT QUANTITY
+  async function changeQty(id, delta) {
+    if (!user) return;
+
+    const item = cart.find((product) => product.id === id);
+    if (!item) return;
+
+    const newQuantity = item.qty + delta;
+
+    if (newQuantity <= 0) {
+      const { error } = await supabase
+        .from("cart_items")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("product_id", id);
+
+      if (error) {
+        alert("Unable to remove product: " + error.message);
+        return;
+      }
+
+      setCart((old) => old.filter((product) => product.id !== id));
+      return;
+    }
+
+    const { error } = await supabase
+      .from("cart_items")
+      .update({ quantity: newQuantity })
+      .eq("user_id", user.id)
+      .eq("product_id", id);
+
+    if (error) {
+      alert("Unable to update quantity: " + error.message);
+      return;
+    }
+
     setCart((old) =>
-      old
-        .map((item) =>
-          item.id === id
-            ? { ...item, qty: item.qty + delta }
-            : item
-        )
-        .filter((item) => item.qty > 0)
+      old.map((product) =>
+        product.id === id
+          ? { ...product, qty: newQuantity }
+          : product
+      )
     );
+  }
 
+  // CART TOTAL
   const total = cart.reduce(
     (sum, item) => sum + item.price * item.qty,
+    0
+  );
+
+  const cartCount = cart.reduce(
+    (sum, item) => sum + item.qty,
     0
   );
 
@@ -258,9 +364,7 @@ function App() {
         return;
       }
 
-      setWishlist((old) =>
-        old.filter((id) => id !== productId)
-      );
+      setWishlist((old) => old.filter((id) => id !== productId));
     } else {
       const { error } = await supabase
         .from("wishlists")
@@ -293,12 +397,9 @@ function App() {
       return;
     }
 
-    setWishlist((old) =>
-      old.filter((id) => id !== productId)
-    );
+    setWishlist((old) => old.filter((id) => id !== productId));
   }
 
-  // PRODUCTS CURRENTLY IN WISHLIST
   const wishlistProducts = storeProducts.filter((product) =>
     wishlist.includes(product.id)
   );
@@ -339,9 +440,7 @@ function App() {
           aria-label="Open cart"
         >
           <ShoppingBag />
-          <span className="cart-count">
-            {cart.reduce((s, i) => s + i.qty, 0)}
-          </span>
+          <span className="cart-count">{cartCount}</span>
         </button>
       </header>
 
@@ -419,11 +518,7 @@ function App() {
                       className="product-photo"
                       onClick={() => setSelected(p)}
                     >
-                      <img
-                        src={p.image}
-                        alt={p.name}
-                        loading="lazy"
-                      />
+                      <img src={p.image} alt={p.name} loading="lazy" />
 
                       {p.tag && <span className="tag">{p.tag}</span>}
 
@@ -441,11 +536,7 @@ function App() {
                       >
                         <Heart
                           size={18}
-                          fill={
-                            wishlist.includes(p.id)
-                              ? "#a77c35"
-                              : "none"
-                          }
+                          fill={wishlist.includes(p.id) ? "#a77c35" : "none"}
                         />
                       </button>
                     </div>
@@ -456,9 +547,7 @@ function App() {
 
                       <p className="price">
                         {money(p.price)}{" "}
-                        {p.oldPrice && (
-                          <del>{money(p.oldPrice)}</del>
-                        )}
+                        {p.oldPrice && <del>{money(p.oldPrice)}</del>}
                       </p>
 
                       <button
@@ -500,18 +589,9 @@ function App() {
       </footer>
 
       {selected && (
-        <div
-          className="overlay"
-          onClick={() => setSelected(null)}
-        >
-          <div
-            className="modal"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              className="close"
-              onClick={() => setSelected(null)}
-            >
+        <div className="overlay" onClick={() => setSelected(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <button className="close" onClick={() => setSelected(null)}>
               <X />
             </button>
 
@@ -542,21 +622,17 @@ function App() {
           className="overlay drawer-overlay"
           onClick={() => setCartOpen(false)}
         >
-          <aside
-            className="drawer"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
               <h2>Your bag</h2>
-              <button
-                className="icon-btn"
-                onClick={() => setCartOpen(false)}
-              >
+              <button className="icon-btn" onClick={() => setCartOpen(false)}>
                 <X />
               </button>
             </div>
 
-            {cart.length === 0 ? (
+            {cartLoading ? (
+              <p>Loading your bag...</p>
+            ) : cart.length === 0 ? (
               <p>Your bag is empty.</p>
             ) : (
               cart.map((item) => (
@@ -568,17 +644,13 @@ function App() {
                     <p>{money(item.price)}</p>
 
                     <div className="qty">
-                      <button
-                        onClick={() => changeQty(item.id, -1)}
-                      >
+                      <button onClick={() => changeQty(item.id, -1)}>
                         <Minus size={14} />
                       </button>
 
                       <span>{item.qty}</span>
 
-                      <button
-                        onClick={() => changeQty(item.id, 1)}
-                      >
+                      <button onClick={() => changeQty(item.id, 1)}>
                         <Plus size={14} />
                       </button>
                     </div>
@@ -593,8 +665,7 @@ function App() {
             </div>
 
             <p className="checkout-note">
-              Demo storefront only: checkout and online payment
-              are not connected yet.
+              Checkout and online payment will be connected in the next stage.
             </p>
           </aside>
         </div>
