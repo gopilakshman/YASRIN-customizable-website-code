@@ -1,12 +1,25 @@
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { supabase } from "./lib/supabase";
 import {
   X, User, LogOut, Lock,
-  ShoppingBag, Heart, MapPin, Settings, Mail
+  ShoppingBag, Heart, MapPin, Settings, Mail,
+  Trash2
 } from "lucide-react";
 
-export default function Profile({ user, onClose }) {
+const money = (amount) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0
+  }).format(Number(amount) || 0);
+
+export default function Profile({
+  user,
+  onClose,
+  wishlistProducts = [],
+  onRemoveWishlist
+}) {
   const [activeTab, setActiveTab] = useState("profile");
   const [name, setName] = useState(
     user?.user_metadata?.full_name || ""
@@ -19,6 +32,8 @@ export default function Profile({ user, onClose }) {
   const [newEmail, setNewEmail] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [savedProducts, setSavedProducts] = useState([]);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
 
   const menu = [
     { id: "profile", label: "My Profile", icon: User },
@@ -28,6 +43,49 @@ export default function Profile({ user, onClose }) {
     { id: "settings", label: "Account Settings", icon: Settings },
   ];
 
+  // LOAD CUSTOMER WISHLIST
+  async function loadWishlist() {
+    if (!user?.id) return;
+
+    setWishlistLoading(true);
+
+    const { data, error } = await supabase
+      .from("wishlists")
+      .select(`
+        product_id,
+        product:products (
+          id,
+          name,
+          category,
+          price,
+          old_price,
+          image,
+          description
+        )
+      `)
+      .eq("user_id", user.id);
+
+    if (error) {
+      setMessage("Unable to load wishlist: " + error.message);
+      setSavedProducts([]);
+    } else {
+      setSavedProducts(
+        (data || [])
+          .filter((item) => item.product)
+          .map((item) => item.product)
+      );
+    }
+
+    setWishlistLoading(false);
+  }
+
+  useEffect(() => {
+    if (activeTab === "wishlist") {
+      loadWishlist();
+    }
+  }, [activeTab, user?.id]);
+
+  // SAVE PROFILE
   async function saveProfile(e) {
     e.preventDefault();
     setLoading(true);
@@ -43,6 +101,7 @@ export default function Profile({ user, onClose }) {
     );
   }
 
+  // CHANGE PASSWORD
   async function changePassword() {
     const newPassword = prompt(
       "Enter your new password (minimum 8 characters):"
@@ -68,6 +127,7 @@ export default function Profile({ user, onClose }) {
     );
   }
 
+  // CHANGE EMAIL
   async function changeEmail(e) {
     e.preventDefault();
 
@@ -87,7 +147,7 @@ export default function Profile({ user, onClose }) {
     setMessage("");
 
     const { error } = await supabase.auth.updateUser({
-      email: email
+      email
     });
 
     setLoading(false);
@@ -102,6 +162,29 @@ export default function Profile({ user, onClose }) {
     }
   }
 
+  // REMOVE WISHLIST ITEM
+  async function removeWishlistItem(productId) {
+    if (onRemoveWishlist) {
+      await onRemoveWishlist(productId);
+    } else {
+      const { error } = await supabase
+        .from("wishlists")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("product_id", productId);
+
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+    }
+
+    setSavedProducts((old) =>
+      old.filter((product) => product.id !== productId)
+    );
+  }
+
+  // LOGOUT
   async function logout() {
     const { error } = await supabase.auth.signOut();
 
@@ -120,7 +203,7 @@ export default function Profile({ user, onClose }) {
           <div className="profile-brand">YASRIN</div>
           <p className="profile-subtitle">MY ACCOUNT</p>
 
-          {menu.map(item => {
+          {menu.map((item) => {
             const Icon = item.icon;
 
             return (
@@ -171,7 +254,7 @@ export default function Profile({ user, onClose }) {
                 <label>Full Name</label>
                 <input
                   value={name}
-                  onChange={e => setName(e.target.value)}
+                  onChange={(e) => setName(e.target.value)}
                   placeholder="Your full name"
                 />
 
@@ -181,10 +264,7 @@ export default function Profile({ user, onClose }) {
                 <label>Password</label>
                 <div className="password-display">
                   <span>••••••••</span>
-                  <button
-                    type="button"
-                    onClick={changePassword}
-                  >
+                  <button type="button" onClick={changePassword}>
                     <Lock size={15} /> Change
                   </button>
                 </div>
@@ -208,11 +288,66 @@ export default function Profile({ user, onClose }) {
 
           {activeTab === "wishlist" && (
             <>
+              <p className="profile-eyebrow">YOUR SAVED COLLECTION</p>
               <h2>My Wishlist</h2>
-              <p>
-                Your saved products will appear here once wishlist
-                storage is connected.
-              </p>
+
+              {wishlistLoading ? (
+                <p>Loading your saved products...</p>
+              ) : savedProducts.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "40px 10px" }}>
+                  <Heart size={38} strokeWidth={1.2} />
+                  <h3>Your wishlist is empty</h3>
+                  <p>Tap the heart on a product to save it here.</p>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
+                    gap: "20px",
+                    marginTop: "25px"
+                  }}
+                >
+                  {savedProducts.map((product) => (
+                    <div key={product.id} style={{ minWidth: 0 }}>
+                      <div style={{ position: "relative" }}>
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          style={{
+                            width: "100%",
+                            height: "190px",
+                            objectFit: "cover",
+                            display: "block"
+                          }}
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => removeWishlistItem(product.id)}
+                          aria-label="Remove from wishlist"
+                          style={{
+                            position: "absolute",
+                            top: "8px",
+                            right: "8px",
+                            background: "#fff",
+                            border: "none",
+                            borderRadius: "50%",
+                            padding: "8px",
+                            cursor: "pointer"
+                          }}
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+
+                      <p className="category">{product.category}</p>
+                      <h3>{product.name}</h3>
+                      <p className="price">{money(product.price)}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           )}
 
@@ -260,7 +395,7 @@ export default function Profile({ user, onClose }) {
                   <input
                     type="email"
                     value={newEmail}
-                    onChange={e => setNewEmail(e.target.value)}
+                    onChange={(e) => setNewEmail(e.target.value)}
                     placeholder="Enter your new email address"
                     required
                   />

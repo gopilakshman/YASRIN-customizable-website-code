@@ -73,7 +73,6 @@ function App() {
 
   // LOAD PRODUCTS FROM SUPABASE
   async function loadStoreProducts() {
-    setProductsLoading(true);
     setProductError("");
 
     const { data, error } = await supabase
@@ -125,6 +124,40 @@ function App() {
       supabase.removeChannel(channel);
     };
   }, []);
+
+  // LOAD CUSTOMER WISHLIST FROM SUPABASE
+  useEffect(() => {
+    let active = true;
+
+    async function loadWishlist() {
+      if (!user?.id) {
+        setWishlist([]);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("wishlists")
+        .select("product_id")
+        .eq("user_id", user.id);
+
+      if (!active) return;
+
+      if (error) {
+        console.error("Wishlist loading error:", error.message);
+        setWishlist([]);
+      } else {
+        setWishlist((data || []).map((item) => item.product_id));
+      }
+    }
+
+    if (!authLoading) {
+      loadWishlist();
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id, authLoading]);
 
   // DYNAMIC CATEGORIES
   const categories = useMemo(() => {
@@ -202,13 +235,73 @@ function App() {
     0
   );
 
-  // WISHLIST
-  const toggleWish = (id) =>
+  // ADD OR REMOVE WISHLIST ITEM
+  async function toggleWish(productId) {
+    if (authLoading) return;
+
+    if (!user) {
+      setShowAuth(true);
+      return;
+    }
+
+    const alreadySaved = wishlist.includes(productId);
+
+    if (alreadySaved) {
+      const { error } = await supabase
+        .from("wishlists")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("product_id", productId);
+
+      if (error) {
+        alert("Unable to remove from wishlist: " + error.message);
+        return;
+      }
+
+      setWishlist((old) =>
+        old.filter((id) => id !== productId)
+      );
+    } else {
+      const { error } = await supabase
+        .from("wishlists")
+        .insert({
+          user_id: user.id,
+          product_id: productId
+        });
+
+      if (error) {
+        alert("Unable to save to wishlist: " + error.message);
+        return;
+      }
+
+      setWishlist((old) => [...old, productId]);
+    }
+  }
+
+  // REMOVE ITEM FROM PROFILE WISHLIST
+  async function removeWishlistItem(productId) {
+    if (!user) return;
+
+    const { error } = await supabase
+      .from("wishlists")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("product_id", productId);
+
+    if (error) {
+      alert("Unable to remove from wishlist: " + error.message);
+      return;
+    }
+
     setWishlist((old) =>
-      old.includes(id)
-        ? old.filter((x) => x !== id)
-        : [...old, id]
+      old.filter((id) => id !== productId)
     );
+  }
+
+  // PRODUCTS CURRENTLY IN WISHLIST
+  const wishlistProducts = storeProducts.filter((product) =>
+    wishlist.includes(product.id)
+  );
 
   return (
     <div>
@@ -340,7 +433,11 @@ function App() {
                           e.stopPropagation();
                           toggleWish(p.id);
                         }}
-                        aria-label="Add to wishlist"
+                        aria-label={
+                          wishlist.includes(p.id)
+                            ? "Remove from wishlist"
+                            : "Add to wishlist"
+                        }
                       >
                         <Heart
                           size={18}
@@ -511,6 +608,8 @@ function App() {
         <Profile
           user={user}
           onClose={() => setShowProfile(false)}
+          wishlistProducts={wishlistProducts}
+          onRemoveWishlist={removeWishlistItem}
         />
       )}
 
