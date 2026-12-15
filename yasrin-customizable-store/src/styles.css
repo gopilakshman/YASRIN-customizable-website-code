@@ -1114,23 +1114,35 @@ button,
   overflow: hidden;
 }
 
+
 /* YASRIN - Compact Mobile Account Layout */
 @media (max-width: 650px) {
 
   /* Overall account panel */
   .profile-dashboard {
-    width: 100% !important;
-    max-width: 100% !important;
-    min-height: 100dvh !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    overflow-y: auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    width: 96vw !important;
+    max-width: 96vw !important;
+    min-height: 90dvh !important;
+    height: 90dvh !important;
+    max-height: 90dvh !important;
+    overflow: hidden !important;
   }
 
-  /* Compact sidebar */
+  /* Compact left sidebar */
   .profile-sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 0 180px !important;
+    width: 180px !important;
+    min-width: 180px !important;
+    max-width: 180px !important;
+    height: 100% !important;
     padding: 16px 14px !important;
     gap: 5px !important;
+    overflow-y: auto !important;
+    box-sizing: border-box !important;
   }
 
   .profile-brand {
@@ -1142,6 +1154,19 @@ button,
     font-size: 10px !important;
     margin: 3px 0 8px !important;
   }
+
+  /* Right dashboard content */
+  .profile-content {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    box-sizing: border-box !important;
+  }
+
+}
 
   /* Shorter account options */
   .profile-menu {
@@ -1197,7 +1222,6 @@ button,
   .account-setting-section h3 {
     font-size: 15px !important;
   }
-}
 
 /* YASRIN - Extra Compact Mobile Account */
 @media (max-width: 650px) {
